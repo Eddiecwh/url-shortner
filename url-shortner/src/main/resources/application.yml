@@ -1,0 +1,11 @@
+spring:
+  application:
+    name: url-shortner
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    url: jdbc:postgresql://localhost:5432/url-shortner
+  jpa:
+    hibernate:
+      ddl-auto: update
