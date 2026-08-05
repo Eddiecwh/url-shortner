@@ -39,3 +39,15 @@ From a user perspective - we would want to reveal two endpoints:
 POST /urls           Submit a long URL and recieve a short URL
 GET  /{shortcode}    Submit the shortURL as a path variable, and be redirected to the long URL destination
 ```
+
+To Do List:
+1. Expiry check in getUrlByShortCode
+2. GET /urls/{id} — URL details
+3. GET /urls/{id}/visits — visit history
+
+4. Analytics endpoints (clicks per day, most popular)
+5. Custom short codes
+6. Redis caching
+
+7. Spring Security + JWT
+8. User ownership of URLs

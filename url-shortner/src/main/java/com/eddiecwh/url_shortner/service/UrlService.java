@@ -6,6 +6,9 @@ import com.eddiecwh.url_shortner.repository.UrlRepository;
 import com.eddiecwh.url_shortner.utility.Base62Encoder;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.time.LocalDateTime;
 import java.util.Optional;
 
@@ -26,6 +29,7 @@ public class UrlService {
         return urlRepository.findByShortCode(shortCode).orElseThrow(() -> new UrlNotFoundException("Short code not found"));
     }
 
+    @Transactional
     public Url createShortUrl(String originalUrl) {
         Optional<Url> existingUrl = urlRepository.findByOriginalUrl(originalUrl);
 
