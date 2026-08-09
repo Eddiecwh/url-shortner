@@ -1,6 +1,7 @@
 package com.eddiecwh.url_shortner.service;
 
 import com.eddiecwh.url_shortner.entity.Url;
+import com.eddiecwh.url_shortner.exception.UrlExpiredException;
 import com.eddiecwh.url_shortner.exception.UrlNotFoundException;
 import com.eddiecwh.url_shortner.repository.UrlRepository;
 import com.eddiecwh.url_shortner.utility.Base62Encoder;
@@ -11,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 @Service
 @AllArgsConstructor
@@ -25,8 +27,16 @@ public class UrlService {
         return urlRepository.findById(urlId).orElseThrow(() -> new UrlNotFoundException("URL id not found"));
     }
 
+    @Transactional
     public Url getUrlByShortCode(String shortCode) {
-        return urlRepository.findByShortCode(shortCode).orElseThrow(() -> new UrlNotFoundException("Short code not found"));
+        Url url = urlRepository.findByShortCode(shortCode).orElseThrow(() -> new UrlNotFoundException("Short code not found"));
+
+        if (url.getExpiresAt().isAfter(LocalDateTime.now())) {
+            url.setExpiresAt(url.getExpiresAt().plusDays(7));
+            return urlRepository.save(url);
+        } else {
+            throw new UrlExpiredException("Url has expired");
+        }
     }
 
     @Transactional

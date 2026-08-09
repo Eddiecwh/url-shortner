@@ -35,19 +35,80 @@ clicked_at
 
 API Endpoint Think-Through
 From a user perspective - we would want to reveal two endpoints:
+
 ```
 POST /urls           Submit a long URL and recieve a short URL
 GET  /{shortcode}    Submit the shortURL as a path variable, and be redirected to the long URL destination
 ```
 
 To Do List:
-1. Expiry check in getUrlByShortCode
-2. GET /urls/{id} — URL details
-3. GET /urls/{id}/visits — visit history
+1. Expiry check in getUrlByShortCode (done)
+2. GET /urls/{id} — URL details (done)
+3. GET /urls/{id}/visits — visit history (done)
 
-4. Analytics endpoints (clicks per day, most popular)
+4. Analytics endpoints (clicks per day, most popular) (done)
 5. Custom short codes
 6. Redis caching
 
 7. Spring Security + JWT
 8. User ownership of URLs
+
+<hr>
+
+***Expiry Check***:
+
+When a user visits a link that is expired, should we:
+- Throw an exception, return 410/404 error to the user
+- automatically regenerate a new shortcode and redirect it
+
+Automatically regenerating a new short code seems better for user experience. If a user is using the url-shortner, they probably don't care about
+the logistics of the application. They just want to be redirected.
+
+But let's say someone shares the shortCode on social media and 1000 people click it. When the code expires, our system regenerates a new code
+but all 1000 people that bookmarked the old link still have an expired code.
+
+What if we have logic that keeps popular URLs active for longer? Currently we have it
+set to expire a week from creation, but what if every time it is clicked, the expiration date is increased by 2 hours?
+Essentially becomes like a TTL that resets on activity.
+
+```
+1. Find URL by short code → throw if not found
+2. If expired → throw 410 Gone (truly dead, no recent activity)
+3. If not expired → extend expiresAt by 7 days → save → redirect
+```
+
+<hr>
+
+***GET /urls/{id} — URL details (Management Endpoint)***
+- Done
+
+***GET /urls/{id}/visits — Visit details (Management Endpoint)***
+- Done
+
+<hr>
+
+***Analytics endpoints (clicks per day, most popular)***
+For clicks per day: I am wondering how'd i'd display this information - should we take an id as a variable, and return the count of clicks per day? 
+What does per day mean only today, or for the past week? should these be parameters?
+
+Thinking about it logically, a useful breakdown might be like:
+```
+2026-08-01 -> 5 clicks
+2026-08-02 -> 6 clicks
+2026-08-03 -> 2 clicks
+```
+So maybe we pass the date range as a parameter, and we return the number of clicks
+for everyday, starting from that day until the supplied end date
+
+```commandline
+GET /urls/{urlId}/analytics?startDate=2026-08-01&endDate=2026-08-03
+```
+
+We'll have to think about some fallbacks too, 
+for example:
+- if no date range is supplied?
+  - Supply the last week (default)
+- How do we handle end date/start date > today
+  - Start date > today (throw error)
+  - endDate > today (if startDate is < today, just return date range until today)
+
