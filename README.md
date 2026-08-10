@@ -14,24 +14,24 @@ What are some interesting problems I might face building this?
 Data Model Think-Through
 Let's say we turn a URL into our shortened URL - `shortner.com/ae1234`, we need to store the short code
 
-urls
-|---|
-id (PK)
-original_url
-short_code
-expires_at (Maybe not needed, but custom expiration date would be a good feature)
-created_dt
-update_dt
+| urls                                                                              |
+|-----------------------------------------------------------------------------------|
+| id (PK)                                                                           |
+| original_url                                                                      |
+| short_code                                                                        |
+| expires_at (Maybe not needed, but custom expiration date would be a good feature) |
+| created_dt                                                                        |
+| update_dt                                                                         |
 
 Thinking about analytics and data measuring - it might make sense to track how many times a URL has been used.
 We could implement just a simple row in URLs that increments a counter everytime a URL is clicked - but from a learning perspective, a seperate
 visits table would help me to understand more about aggregate queries, time-based/custom filtering, JOIN patterns etc..
 
-visits
-|---|
-id (PK)
-url_id (FK)
-clicked_at
+| visits       |
+|--------------|
+| id (PK)      |
+| url_id (FK)  |
+| clicked_at   |
 
 API Endpoint Think-Through
 From a user perspective - we would want to reveal two endpoints:
@@ -112,3 +112,44 @@ for example:
   - Start date > today (throw error)
   - endDate > today (if startDate is < today, just return date range until today)
 
+I want to introduce another endpoint
+```
+GET /urls/analytics/mostVisited
+Optional parameters:
+- startDate
+- endDate
+- limit (top x results)
+```
+It will have optional parameters startDate and endDate and will return a list of the top x most visited sites.
+Only 1 controller endpoint will be defined, but will point to a service method that redirects to 2 different repo
+methods, one with date params and one without. This will help me to practice some custom JPQL queries.
+
+Some interesting finds:
+With our previous VisitHistoryDTO, we are passing in startDate and endDate of `LocalDate` types, and because we are mapping the JPQL
+query response into our custom DTO it is having issues converting Visits.clickedDt as LocalDate since that is an explicit property
+of the VisitHistoryDTO
+
+```
+@Query("SELECT new com.eddiecwh.url_shortner.dto.VisitHistoryDTO(CAST(v.clickedDt AS date), COUNT(v.id)) " +
+            "FROM Visits v " +
+            "WHERE v.url.id = :urlId " +
+            "AND CAST(v.clickedDt AS date) BETWEEN :startDate AND :endDate " +
+            "GROUP BY CAST(v.clickedDt AS date) " +
+            "ORDER BY CAST(v.clickedDt AS date)")
+```
+
+I had previously setup my DTO to just use the `@allargsconstructor`, but ran into errors - with the solution being to explicitly
+define the constructor and manually type cast the date parameter into sql's expected date object
+
+```
+@Data
+public class VisitHistoryDTO {
+    LocalDate date;
+    Long visits;
+
+    public VisitHistoryDTO(Object date, Long visits) {
+        this.date = ((java.sql.Date) date).toLocalDate();
+        this.visits = visits;
+    }
+}
+```

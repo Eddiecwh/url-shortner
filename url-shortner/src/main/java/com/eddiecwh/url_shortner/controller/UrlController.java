@@ -1,5 +1,6 @@
 package com.eddiecwh.url_shortner.controller;
 
+import com.eddiecwh.url_shortner.dto.PopularUrlDTO;
 import com.eddiecwh.url_shortner.dto.VisitHistoryDTO;
 import com.eddiecwh.url_shortner.entity.Url;
 import com.eddiecwh.url_shortner.entity.Visits;
@@ -14,7 +15,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.List;
 
 @Slf4j
@@ -25,7 +25,7 @@ public class UrlController {
     private final UrlService urlService;
     private final VisitsService visitsService;
 
-    @PostMapping("urls")
+    @PostMapping("")
     public ResponseEntity<Url> postOriginalUrl(@RequestBody UrlRequestBody urlRequestBody) {
         return new ResponseEntity<>(urlService.createShortUrl(urlRequestBody.getOriginalUrl()), HttpStatus.OK);
     }
@@ -45,25 +45,32 @@ public class UrlController {
                 .build();
     }
 
-    @GetMapping("urls/{urlId}")
+    @GetMapping("/{urlId}")
     public ResponseEntity<Url> postOriginalUrl(@PathVariable Long urlId) {
         return new ResponseEntity<>(urlService.getUrlById(urlId), HttpStatus.OK);
     }
 
-    @GetMapping("urls/{urlId}/visits")
+    @GetMapping("/{urlId}/visits")
     public ResponseEntity<List<Visits>> getAllVisitsByUrlId(@PathVariable Long urlId) {
         return new ResponseEntity<>(visitsService.getAllVisitsByUrlId(urlId), HttpStatus.OK);
     }
 
-    @GetMapping("urls/{urlId}/visitCount")
+    @GetMapping("/{urlId}/visitCount")
     public ResponseEntity<Long> getVisitCountByUrlId(@PathVariable Long urlId) {
         return new ResponseEntity<>(visitsService.getVisitCountByUrlId(urlId), HttpStatus.OK);
     }
 
-    @GetMapping("urls/{urlId}/analytics")
+    @GetMapping("/{urlId}/analytics")
     public ResponseEntity<List<VisitHistoryDTO>> getVisitHistoryByUrlId(@PathVariable Long urlId,
                                                                         @RequestParam(required = false) LocalDate startDate,
                                                                         @RequestParam(required = false) LocalDate endDate) {
         return new ResponseEntity<>(visitsService.getVisitHistoryByUrlId(urlId, startDate, endDate), HttpStatus.OK);
+    }
+
+    @GetMapping("/analytics/mostVisited")
+    public ResponseEntity<List<PopularUrlDTO>> getMostVisitedUrls(@RequestParam(required = false) LocalDate startDate,
+                                                                  @RequestParam(required = false) LocalDate endDate,
+                                                                  @RequestParam(required = false) Integer limit) {
+        return new ResponseEntity<>(visitsService.getMostVisitedUrls(startDate, endDate, limit), HttpStatus.OK);
     }
 }
