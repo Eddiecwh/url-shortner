@@ -47,7 +47,7 @@ To Do List:
 3. GET /urls/{id}/visits — visit history (done)
 
 4. Analytics endpoints (clicks per day, most popular) (done)
-5. Custom short codes
+5. Custom short codes (done)
 6. Redis caching
 
 7. Spring Security + JWT
@@ -153,3 +153,52 @@ public class VisitHistoryDTO {
     }
 }
 ```
+
+<hr>
+
+***Custom Short Codes***
+
+Think this might be a tricky one, currently our request body takes an original URL and encodes it with our custom
+base64 encoder file - we'll have to modify this DTO to accept a parameter for an optional shortCode like:
+
+```commandline
+{
+    "originalUrl" : "https://www.google.com"
+    "customShortCode" : "eddiesLink"
+}
+```
+
+Thinking about how this will have to play with our current validations like:
+- (Checking if a shortCode already exists)
+  - Will this custom shortCode tell a user a shortCode already exists? or is this private to a user that generates it?
+- On the logistical side of the house:
+  - What if this custom shortCode already exists?
+    - Maybe we just throw a custom "shortCodeInUseException"
+  - What characters should be allowed?
+    - I think for simplicity's sake we limit it to alphanumeric characters (a-zA-Z0-9), no special characters
+  - Should there be a length limit?
+    - I would think a 6-character limit seems reasonable
+
+Some other concerns:
+- Should a custom shortCode have its own column in the URL entity? 
+  - I'm just thinking of a situation where let's say "eddie" is the supplied shortCode and "eddie" somehow already exists
+    as a non-custom shortCode - would the two conflict?
+    - Talking it through with Claude, I think we'd just throw our custom "shortCodeInUseException" - so no real need for us
+      to have a separate column in our URL entity
+
+Proposed workflow:
+```
+customCode supplied -> validate format -> check if taken -> save with custom code
+customCode = null   -> default behavior (base62 encoding)
+```
+
+I've also introduced a few more exceptions for this improved workflow:
+`InvalidCustomCodeException` returns 400 Bad Request
+`ShortCodeInUseException`    returns 409 Conflict
+
+Which all bubble up to the GlobalException handler to ensure that the correct status codes
+are returned instead of a generic 500 server error, which is not indicative of what the actual problem was
+
+<hr>
+
+***Redis Caching***

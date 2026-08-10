@@ -1,18 +1,18 @@
 package com.eddiecwh.url_shortner.service;
 
 import com.eddiecwh.url_shortner.entity.Url;
+import com.eddiecwh.url_shortner.exception.InvalidCustomCodeException;
+import com.eddiecwh.url_shortner.exception.ShortCodeInUseException;
 import com.eddiecwh.url_shortner.exception.UrlExpiredException;
 import com.eddiecwh.url_shortner.exception.UrlNotFoundException;
 import com.eddiecwh.url_shortner.repository.UrlRepository;
 import com.eddiecwh.url_shortner.utility.Base62Encoder;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
-import java.util.concurrent.TimeUnit;
 
 @Service
 @AllArgsConstructor
@@ -40,7 +40,7 @@ public class UrlService {
     }
 
     @Transactional
-    public Url createShortUrl(String originalUrl) {
+    public Url createShortUrl(String originalUrl, String customCode) {
         Optional<Url> existingUrl = urlRepository.findByOriginalUrl(originalUrl);
 
         if (existingUrl.isPresent()) {
@@ -54,11 +54,28 @@ public class UrlService {
         url.setOriginalUrl(originalUrl);
         url.setExpiresAt(LocalDateTime.now().plusDays(7));
 
-        urlRepository.save(url);
+        validateCustomCode(customCode);
 
-        String shortCode = Base62Encoder.encode(url.getId());
-        url.setShortCode(shortCode);
-        url.setUpdateDt(LocalDateTime.now());
-        return urlRepository.save(url);
+        if (customCode != null && !customCode.isEmpty()) {
+            url.setShortCode(customCode);
+            return urlRepository.save(url);
+        } else {
+            Url savedUrl = urlRepository.save(url);
+            String shortCode = Base62Encoder.encode(savedUrl.getId());
+            savedUrl.setShortCode(shortCode);
+            return urlRepository.save(savedUrl);
+        }
+    }
+
+    private void validateCustomCode(String customCode) {
+        if (customCode == null || customCode.isEmpty()) return;
+
+        if (!customCode.matches("^[a-zA-Z0-9]{3,6}$")) {
+            throw new InvalidCustomCodeException("Custom code must be alphanumeric, min 3 characters, max 6 characters long");
+        }
+
+        if (urlRepository.findByShortCode(customCode).isPresent()) {
+            throw new ShortCodeInUseException("The supplied code is already in use");
+        }
     }
 }

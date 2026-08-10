@@ -19,7 +19,7 @@ import java.util.List;
 
 @Slf4j
 @RestController
-@RequestMapping("/")
+@RequestMapping("/urls")
 @RequiredArgsConstructor
 public class UrlController {
     private final UrlService urlService;
@@ -27,7 +27,7 @@ public class UrlController {
 
     @PostMapping("")
     public ResponseEntity<Url> postOriginalUrl(@RequestBody UrlRequestBody urlRequestBody) {
-        return new ResponseEntity<>(urlService.createShortUrl(urlRequestBody.getOriginalUrl()), HttpStatus.OK);
+        return new ResponseEntity<>(urlService.createShortUrl(urlRequestBody.getOriginalUrl(), urlRequestBody.getCustomCode()), HttpStatus.OK);
     }
 
     @GetMapping("/{shortCode}")

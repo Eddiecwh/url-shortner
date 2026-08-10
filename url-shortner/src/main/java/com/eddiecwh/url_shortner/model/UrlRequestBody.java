@@ -5,4 +5,5 @@ import lombok.Data;
 @Data
 public class UrlRequestBody {
     String originalUrl;
+    String customCode;
 }

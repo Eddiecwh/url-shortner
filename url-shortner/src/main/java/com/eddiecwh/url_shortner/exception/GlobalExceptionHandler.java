@@ -17,4 +17,19 @@ public class GlobalExceptionHandler {
     public ResponseEntity<String> handleUrlExpiredException(UrlExpiredException e) {
         return new ResponseEntity<>(e.getMessage(), HttpStatus.GONE);
     }
+
+    @ExceptionHandler(InvalidCustomCodeException.class)
+    public ResponseEntity<String> handleInvalidCustomCodeException(InvalidCustomCodeException e) {
+        return new ResponseEntity<>(e.getMessage(), HttpStatus.BAD_REQUEST);
+    }
+
+    @ExceptionHandler(ShortCodeInUseException.class)
+    public ResponseEntity<String> handleShortCodeInUseException(ShortCodeInUseException e) {
+        return new ResponseEntity<>(e.getMessage(), HttpStatus.CONFLICT);
+    }
+
+    @ExceptionHandler(DateOutOfBoundsException.class)
+    public ResponseEntity<String> handleDateOutOfBoundsException(DateOutOfBoundsException e) {
+        return new ResponseEntity<>(e.getMessage(), HttpStatus.BAD_REQUEST);
+    }
 }
