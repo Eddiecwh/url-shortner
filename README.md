@@ -48,8 +48,9 @@ To Do List:
 
 4. Analytics endpoints (clicks per day, most popular) (done)
 5. Custom short codes (done)
-6. Redis caching
+6. Redis caching (done)
 
+(Future potential additions)
 7. Spring Security + JWT
 8. User ownership of URLs
 
