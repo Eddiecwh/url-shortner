@@ -8,15 +8,25 @@ import com.eddiecwh.url_shortner.exception.UrlNotFoundException;
 import com.eddiecwh.url_shortner.repository.UrlRepository;
 import com.eddiecwh.url_shortner.utility.Base62Encoder;
 import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 @Service
 @AllArgsConstructor
+@Slf4j
 public class UrlService {
+    @Autowired
+    private RedisTemplate<String, Url> redisTemplate;
+
     private final UrlRepository urlRepository;
 
     public Url getUrlByOriginalUrl(String originalUrl) {
@@ -29,10 +39,17 @@ public class UrlService {
 
     @Transactional
     public Url getUrlByShortCode(String shortCode) {
+        Url cached = redisTemplate.opsForValue().get("urls::" + shortCode);
+        if (cached != null) {
+            log.info("Returning cached value for {}", cached);
+            return cached;
+        }
+
         Url url = urlRepository.findByShortCode(shortCode).orElseThrow(() -> new UrlNotFoundException("Short code not found"));
 
         if (url.getExpiresAt().isAfter(LocalDateTime.now())) {
             url.setExpiresAt(url.getExpiresAt().plusDays(7));
+            redisTemplate.opsForValue().set("urls::" + shortCode, url, 5, TimeUnit.DAYS);
             return urlRepository.save(url);
         } else {
             throw new UrlExpiredException("Url has expired");

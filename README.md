@@ -202,3 +202,206 @@ are returned instead of a generic 500 server error, which is not indicative of w
 <hr>
 
 ***Redis Caching***
+Q: What is Redis and what purpose does caching serve?
+
+Caching serves as an intermediary data store between our application and our database to store frequently queried items.
+Might not have a huge impact in the scale of my small learning project, but it definitely plays a huge part when the data store
+is massive and transactions are very frequent.
+
+Looking at my endpoints, I think 
+`GET /urls/{shortCode} - my getUrlByShortCode controller endpoint`
+makes a lot of sense to be a candidate for caching.
+- Every redirect hits the database to look-up the original URL
+  - If a short URL has a lot of visits (like if it went viral), we'd be making thousands of queries to fetch the same record
+
+According to Claude, caching makes the most sense for `GET` endpoints, `POST` or write endpoints are more problematic:
+Cons of Caching on `POST` operations
+- Every request potentially creates `NEW` data
+- Cache would be stale immediately after a write
+- We'd then need to invalidate the cache on every POST
+  - Which is just adding an unnecessary extra step
+
+Workflow think through for `GET /urls/{shortCode}`
+```
+Without Cache:
+GET /abc -> queries DB everytime
+
+With Cache:
+GET /abc (first time)          -> DB lookup -> store in Redis
+GET /abc (second time)         -> Cache hit -> no DB query
+GET /abc (third time)          -> Cache hit -> no DB query (etc..)
+GET /abc (but TTL has expired) -> Cache miss → hit DB → store in Redis → redirect
+
+Redis is a KV data store (hashmap Data Struc) so a good key might be:
+key: shortCode
+value: originalUrl (or the full Url entity)
+```
+We also currently have a standard expiration of 1 week on shortCodes, so a TTL of 1 week I
+think makes sense
+
+Trade-off between caching just the originalUrl vs. the entire Url entity
+```
+originalUrl only  → lightweight, fast, less memory
+                  → but if we need expiresAt to check expiry, we'd still hit the DB
+
+full Url entity   → more memory
+                  → but you we check expiry from cache without hitting DB
+                  → avoids a DB hit for the expiry extension too
+                  
+However, if we cache the full entity and then extend expiresAt in the DB, our cache would be stale
+so we'd need to update the cache as well
+
+hmm, decisions, decisions, decisions..
+```
+Let's cache just the originalUrl for now, then the expiry check still hits the database, but the redirect
+lookup will be cached. At least we split the number of DB queries by half
+
+Serialization Issues:
+
+So in our current Redis config
+```
+.serializeKeysWith(RedisSerializationContext.SerializationPair
+                .fromSerializer(new StringRedisSerializer()))
+.serializeValuesWith(RedisSerializationContext.SerializationPair
+                .fromSerializer(new StringRedisSerializer()));
+```
+I'm using StringRedisSerializer for serializing values. Based on what I understand, when items are stored into cache, there is a
+serialization process that happens which transforms strings/objects/entities into bytes to be stored in the cache. So instead of a object
+(for example) it stored as bytes. Serialization is what Redis uses to serialize from object -> bytes, then bytes -> object when we need
+to retrieve the value. 
+
+In my config, II used StringRedisSerializer, but the method I am calling @Cacheable on, returns the type Url (My Url entity), so there is a
+serialization/serialization problem. 
+
+Looking @ the StringRedisSerializer class, it implements an interface RedisSerializer<String> specifically for strings. The interface itself takes 
+<T> parameter, but to parse my custom URL object i'd have to create a UrlRedisSerializer class and override the interface methods.
+
+Claude recommends using GenericJackson2JsonRedisSerializer, but seems like that library is deprecated. Looking at classes that implement
+the interface RedisSerializer w/ my current version of SpringBoot, JacksonJsonRedisSerializer
+
+```
+JacksonJsonRedisSerializer<Url> serializer = new JacksonJsonRedisSerializer<>(Url.class);
+```
+
+Looking at this class, it implements the RedisSerializer<T> class which is great, exactly what we wanted from what I mentioned above.
+Claude says that it's Jackson's core class for converting between Java objects and Json, so it's
+essentially the backbone behind the serialization and deserialization process. I'm not going to dig into the code to see how exactly the
+process works, but good to know.
+
+```
+@Bean
+    public RedisCacheManager cacheManager(RedisConnectionFactory connectionFactory) {
+        JacksonJsonRedisSerializer<Url> serializer = new JacksonJsonRedisSerializer<>(Url.class);
+
+        RedisCacheConfiguration config = RedisCacheConfiguration.defaultCacheConfig()
+                .entryTtl(Duration.ofDays(7))
+                .serializeKeysWith(RedisSerializationContext.SerializationPair
+                        .fromSerializer(new StringRedisSerializer()))
+                .serializeValuesWith(RedisSerializationContext.SerializationPair
+                        .fromSerializer(serializer));
+
+        return RedisCacheManager.builder(connectionFactory)
+                .cacheDefaults(config)
+                .build();
+    }
+```
+
+Leaving the key serialization as StringRedisSerializer (since our key is just a string) and instantiating our JacksonJsonRedisSerializer
+to serialize/deserialize our Url entity.
+
+Stale Data for expiresAt field (cache):
+
+So with our current workflow we:
+1. (1st time) call getUrlByShortCode which hits the database and extends expiryDt by 7 days
+2. (2nd time) cache is populated under urls::{shortCode}
+    - The cache has a 7 day TTL, which will start on the run right after the first call hits the database
+    - Hypothetical situation: {shortCode} : c is set to expire in a few minutes,
+      - Suddenly the site gains a lot of traction
+        - 1st call hits the DB and extends the expiresAt by 7 days
+        - 2nd call (and so on...) hits populates from cache, and expiresAt never changes
+      - So eventually, the shortCode will expire the cache will continue to be populated, even if the original shortCode already expires
+
+TLDR: 2 problems 
+- ExpiresAt in DB never gets updated after first cache hit 
+- Even after DB expiresAt expires, Redis still serves the cached value - meaning expired URLs can still be accessed 
+      as long as Redis cache is alive
+
+Potential Solution:
+```
+DB expiresAt = 7 days from now
+Redis TTL    = 5 days (expiresAt - 2 days)
+
+This means:
+
+Day 0   → first request → DB hit → extends expiresAt to Day 7 → cached with 5 day TTL
+Day 1-5 → cache hits → served from Redis
+Day 5   → Redis TTL expires → next request hits DB
+→ DB expiresAt = Day 7 → still valid → extends to Day 14 → re-cached with 5 day TTL
+Day 6-10 → cache hits again
+
+So every 5 days the cache expires, forcing a DB hit which extends expiresAt another 7 days and re-caches. Active URLs never expire.
+
+The tradeoff:
+
+Smaller gap (e.g. -2 days) → DB hit more frequently, more consistent
+Larger gap (e.g. -5 days)  → fewer DB hits, less consistent
+```
+
+But then this would require a dynamic TTL that is based off of `expiresAt`. Our `redisConfig`
+is currently set to hardcode 7 days as the TTL, but we'd have to use something like `RedisTemplate`
+to set a TTL per key
+
+So with @Cacheable, spring handles everything automatically - but because I want to set a custom TTL w/ RedisTemplate, we'd
+have to implement the cache check from within the function body itself.
+
+```
+@Bean
+    RedisTemplate<String, Url> redisTemplate(RedisConnectionFactory connectionFactory) {
+        RedisTemplate<String, Url> template = new RedisTemplate<>();
+        template.setKeySerializer(new StringRedisSerializer());
+        template.setValueSerializer(new JacksonJsonRedisSerializer<>(Url.class));
+        return template;
+    }
+```
+
+Key parts of the code changes I made:
+- I've taken out the `@cacheable` changes
+  - By doing so, the logic for handling the key value store for redisTemplate is now entirely handled by me (and not spring)
+  - here we are checking for a cached value from our key urls::shortCode
+    - returning the stored value (Url) if it is present
+    - If it is not:
+      - hit DB → check expiry → extend expiresAt → cache with 5 day TTL → save → return
+```
+@Transactional
+    public Url getUrlByShortCode(String shortCode) {
+        Url cached = redisTemplate.opsForValue().get("urls::" + shortCode);
+        if (cached != null) {
+            log.info("Returning cached value for {}", cached);
+            return cached;
+        }
+
+        Url url = urlRepository.findByShortCode(shortCode).orElseThrow(() -> new UrlNotFoundException("Short code not found"));
+
+        if (url.getExpiresAt().isAfter(LocalDateTime.now())) {
+            url.setExpiresAt(url.getExpiresAt().plusDays(7));
+            redisTemplate.opsForValue().set("urls::" + shortCode, url, 5, TimeUnit.DAYS);
+            return urlRepository.save(url);
+        } else {
+            throw new UrlExpiredException("Url has expired");
+        }
+    }
+    
+returns: 2026-08-14T12:44:05.851-05:00  INFO 45300 --- [url-shortner] [nio-8080-exec-4] c.e.url_shortner.service.UrlService      
+         Returning cached value for Url(id=2, originalUrl=https://www.youtube.com/watch?v=NX6uBCydAyU&list=RDRaEVcYBmesQ&index=2, 
+         shortCode=c, expiresAt=2026-09-26T18:44:36.679659, createdDt=2026-08-08T18:44:36.679659, updateDt=2026-08-08T18:44:36.717962)
+
+```
+
+Also, few other notes:
+- `@EnableCaching` at the application level was removed since we are not using Spring to handle our cache anymore
+- our `RedisCacheManager` in `redisConfig` was also removed, since we are manually handling cache behavior now
+
+
+
+
+

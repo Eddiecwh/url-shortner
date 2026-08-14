@@ -45,22 +45,22 @@ public class UrlController {
                 .build();
     }
 
-    @GetMapping("/{urlId}")
-    public ResponseEntity<Url> postOriginalUrl(@PathVariable Long urlId) {
+    @GetMapping("/id/{urlId}")
+    public ResponseEntity<Url> getUrlById(@PathVariable Long urlId) {
         return new ResponseEntity<>(urlService.getUrlById(urlId), HttpStatus.OK);
     }
 
-    @GetMapping("/{urlId}/visits")
+    @GetMapping("id/{urlId}/visits")
     public ResponseEntity<List<Visits>> getAllVisitsByUrlId(@PathVariable Long urlId) {
         return new ResponseEntity<>(visitsService.getAllVisitsByUrlId(urlId), HttpStatus.OK);
     }
 
-    @GetMapping("/{urlId}/visitCount")
+    @GetMapping("id/{urlId}/visitCount")
     public ResponseEntity<Long> getVisitCountByUrlId(@PathVariable Long urlId) {
         return new ResponseEntity<>(visitsService.getVisitCountByUrlId(urlId), HttpStatus.OK);
     }
 
-    @GetMapping("/{urlId}/analytics")
+    @GetMapping("id/{urlId}/analytics")
     public ResponseEntity<List<VisitHistoryDTO>> getVisitHistoryByUrlId(@PathVariable Long urlId,
                                                                         @RequestParam(required = false) LocalDate startDate,
                                                                         @RequestParam(required = false) LocalDate endDate) {
