@@ -5,7 +5,9 @@ spring:
     driver-class-name: org.postgresql.Driver
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
-    url: jdbc:postgresql://localhost:5432/url-shortner
+#    url: jdbc:postgresql://localhost:5432/url-shortner
+    url: jdbc:postgresql://${DB_HOST:localhost}:5432/url-shortner
+    host: ${REDIS_HOST:localhost}
   jpa:
     hibernate:
       ddl-auto: update
